@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="pdaBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="amberAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <!-- Background with rounded corners for purpose: any -->
+  <rect width="512" height="512" rx="112" fill="url(#pdaBg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="94" fill="none" stroke="#334155" stroke-width="8"/>
+
+  <!-- Laser Beam Strip on top -->
+  <rect x="180" y="54" width="152" height="12" rx="6" fill="#ef4444"/>
+
+  <!-- Screen Box -->
+  <rect x="76" y="92" width="360" height="240" rx="24" fill="#020617" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="5"/>
+
+  <!-- Barcode inside screen -->
+  <g fill="url(#amberAccent)">
+    <rect x="116" y="130" width="12" height="86" rx="3"/>
+    <rect x="140" y="130" width="6" height="86" rx="2"/>
+    <rect x="156" y="130" width="18" height="86" rx="3"/>
+    <rect x="186" y="130" width="8" height="86" rx="2"/>
+    <rect x="206" y="130" width="22" height="86" rx="4"/>
+    <rect x="240" y="130" width="10" height="86" rx="2"/>
+    <rect x="262" y="130" width="6" height="86" rx="2"/>
+    <rect x="278" y="130" width="16" height="86" rx="3"/>
+    <rect x="306" y="130" width="10" height="86" rx="2"/>
+    <rect x="326" y="130" width="24" height="86" rx="4"/>
+    <rect x="362" y="130" width="14" height="86" rx="3"/>
+    <rect x="386" y="130" width="10" height="86" rx="2"/>
+  </g>
+
+  <!-- Brand Text inside screen -->
+  <text x="256" y="268" font-family="sans-serif" font-size="34" font-weight="900" fill="#f8fafc" text-anchor="middle" letter-spacing="4">ZITOUNI</text>
+  <text x="256" y="302" font-family="monospace" font-size="18" font-weight="700" fill="#fbbf24" text-anchor="middle" letter-spacing="2">STOCK &amp; FACTURES</text>
+
+  <!-- Hardware Keypad / Scan Trigger Button -->
+  <circle cx="256" cy="400" r="44" fill="url(#amberAccent)"/>
+  <text x="256" y="411" font-family="sans-serif" font-size="30" font-weight="900" fill="#0f172a" text-anchor="middle">SZ</text>
+
+  <!-- Navigation grip buttons -->
+  <rect x="128" y="390" width="52" height="20" rx="10" fill="#334155"/>
+  <rect x="332" y="390" width="52" height="20" rx="10" fill="#334155"/>
+</svg>

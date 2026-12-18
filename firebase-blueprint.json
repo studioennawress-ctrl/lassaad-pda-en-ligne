@@ -1,0 +1,397 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicitly authorized Super Admin UID record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "serverCreatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared company workspace holding configuration and authorized team Google emails",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "allowedEmails": { "type": "array", "description": "Up to 20 authorized verified Google emails" },
+        "config": { "type": "object", "description": "PDAConfig settings object" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerUid", "ownerEmail", "allowedEmails", "config", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Depot": {
+      "title": "Depot",
+      "description": "Warehouse or delivery truck depot with order prefix and access controls",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "orderPrefix": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "driverName": { "type": "string", "maxLength": 120 },
+        "vehiclePlate": { "type": "string", "maxLength": 40 },
+        "password": { "type": "string", "maxLength": 80 },
+        "allowedForms": { "type": "array" },
+        "allowedActions": { "type": "array" },
+        "isDefault": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "orderPrefix", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Local depot operator profile with granular form and action permissions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "password": { "type": "string", "maxLength": 80 },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "allowedForms": { "type": "array" },
+        "allowedActions": { "type": "array" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "password", "depotId", "allowedForms", "active", "createdAt", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog item with multi-depot stock counts and carton/piece pricing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "code": { "type": "string", "maxLength": 80 },
+        "barcode": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 100 },
+        "purchasePrice": { "type": "number" },
+        "sellPriceHT": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "stockQty": { "type": "number" },
+        "depotStock": { "type": "object" },
+        "minStockAlert": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 24 },
+        "hasColisage": { "type": "boolean" },
+        "piecesPerCarton": { "type": "number" },
+        "pieceSellPriceHT": { "type": "number" },
+        "categoryPricesTTC": { "type": "object" },
+        "pieceCategoryPricesTTC": { "type": "object" },
+        "aisleLocation": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "barcode", "name", "category", "purchasePrice", "sellPriceHT", "vatRate", "stockQty", "minStockAlert", "unit", "aisleLocation", "updatedAt", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Customer record with contact info, initial balance, and outstanding balance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 160 },
+        "matriculeFiscal": { "type": "string", "maxLength": 64 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 260 },
+        "city": { "type": "string", "maxLength": 100 },
+        "priceCategory": { "type": "string", "maxLength": 60 },
+        "initialBalance": { "type": "number" },
+        "balance": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "phone", "address", "city", "balance", "creditLimit", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer sales order with line items and frozen purchase costs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 64 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "clientPhone": { "type": "string", "maxLength": 64 },
+        "items": { "type": "array" },
+        "totalBrutHT": { "type": "number" },
+        "totalBrutTTC": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "globalDiscountAmount": { "type": "number" },
+        "totalHT": { "type": "number" },
+        "totalVAT": { "type": "number" },
+        "totalTTC": { "type": "number" },
+        "status": { "type": "string", "enum": ["DRAFT", "CONFIRMED", "PREPARING", "DELIVERED", "INVOICED", "CANCELLED"] },
+        "deductStock": { "type": "boolean" },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "depotName": { "type": "string", "maxLength": 120 },
+        "depotOrderPrefix": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "operator": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "date", "clientId", "clientName", "items", "totalHT", "totalVAT", "totalTTC", "status", "operator", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Customer tax invoice with timbre fiscal, payment status, and frozen margins",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "invoiceNumber": { "type": "string", "maxLength": 80 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 64 },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "clientMF": { "type": "string", "maxLength": 64 },
+        "clientAddress": { "type": "string", "maxLength": 300 },
+        "clientPhone": { "type": "string", "maxLength": 64 },
+        "items": { "type": "array" },
+        "totalBrutHT": { "type": "number" },
+        "totalBrutTTC": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "globalDiscountAmount": { "type": "number" },
+        "totalHT": { "type": "number" },
+        "totalVAT": { "type": "number" },
+        "timbreFiscal": { "type": "number" },
+        "totalTTC": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["UNPAID", "PARTIAL", "PAID", "OVERDUE", "CANCELLED"] },
+        "deductStock": { "type": "boolean" },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "depotName": { "type": "string", "maxLength": 120 },
+        "depotOrderPrefix": { "type": "string", "maxLength": 40 },
+        "driverName": { "type": "string", "maxLength": 120 },
+        "vehiclePlate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "operator": { "type": "string", "maxLength": 120 },
+        "cancelledAt": { "type": "string", "maxLength": 64 },
+        "cancelReason": { "type": "string", "maxLength": 300 },
+        "cancelledBy": { "type": "string", "maxLength": 120 },
+        "cancelledLines": { "type": "array" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "invoiceNumber", "date", "dueDate", "clientId", "clientName", "items", "totalHT", "totalVAT", "totalTTC", "paidAmount", "remainingAmount", "status", "operator", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer settlement record with cash register billets/monnaie breakdown",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "paymentNumber": { "type": "string", "maxLength": 80 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 80 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["CASH", "CARD", "TRANSFER", "CHECK"] },
+        "referenceNote": { "type": "string", "maxLength": 300 },
+        "receivedCash": { "type": "number" },
+        "receivedBilletsAmount": { "type": "number" },
+        "receivedMonnaieAmount": { "type": "number" },
+        "returnedChange": { "type": "number" },
+        "returnedChangeBillets": { "type": "number" },
+        "returnedChangeMonnaie": { "type": "number" },
+        "cashBilletsAmount": { "type": "number" },
+        "cashMonnaieAmount": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "settlementScope": { "type": "string", "enum": ["CLIENT_GLOBAL", "INVOICE", "INITIAL_BALANCE"] },
+        "isPartial": { "type": "boolean" },
+        "invoiceRemainingBefore": { "type": "number" },
+        "invoiceRemainingAfter": { "type": "number" },
+        "operator": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "paymentNumber", "invoiceId", "invoiceNumber", "clientId", "clientName", "date", "amount", "method", "operator", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "StockEntry": {
+      "title": "StockEntry",
+      "description": "Supplier purchase reception voucher (Bon d'Entree)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "entryNumber": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 64 },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "supplierBL": { "type": "string", "maxLength": 80 },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "depotName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "totalQty": { "type": "number" },
+        "totalValueHT": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "operator": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entryNumber", "date", "depotId", "depotName", "items", "totalQty", "operator", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Stock audit trail movement per product and depot",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "productCode": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["IN", "OUT", "ADJUST", "ORDER_DEDUCT"] },
+        "qty": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "referenceDoc": { "type": "string", "maxLength": 80 },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "depotName": { "type": "string", "maxLength": 120 },
+        "stockEntryId": { "type": "string", "maxLength": 128 },
+        "operator": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "productName", "productCode", "date", "type", "qty", "previousQty", "newQty", "reason", "operator", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "CaisseFloatRecord": {
+      "title": "CaisseFloatRecord",
+      "description": "Daily opening cash float (billets + monnaie) keyed by depotScope__YYYY-MM-DD",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "billets": { "type": "number" },
+        "monnaie": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "billets", "monnaie", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "DeviceSession": {
+      "title": "DeviceSession",
+      "description": "Live phone/terminal heartbeat for Super Admin remote real-time monitoring",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "deviceSerial": { "type": "string", "maxLength": 80 },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "depotId": { "type": "string", "maxLength": 128 },
+        "depotName": { "type": "string", "maxLength": 120 },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "accessRole": { "type": "string", "maxLength": 32 },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "platform": { "type": "string", "maxLength": 64 },
+        "isOnline": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "allowedEmails": { "type": "array" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "deviceSerial", "depotId", "depotName", "operatorName", "accessRole", "userEmail", "isOnline", "lastSeenAt", "ownerUid", "allowedEmails", "serverCreatedAt", "serverUpdatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Explicit Super Admin role registry"
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Root company workspace holding configuration and team email allowlist"
+    },
+    "/workspaces/{workspaceId}/depots/{depotId}": {
+      "schema": { "$ref": "#/entities/Depot" },
+      "description": "Warehouse and delivery truck depots"
+    },
+    "/workspaces/{workspaceId}/appUsers/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Depot operators and granular access permissions"
+    },
+    "/workspaces/{workspaceId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Real-time product catalog and multi-depot stock quantities"
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Customer directory and credit balances"
+    },
+    "/workspaces/{workspaceId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders synced in real time across phones"
+    },
+    "/workspaces/{workspaceId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Customer invoices synced in real time across phones"
+    },
+    "/workspaces/{workspaceId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Customer payments and cash drawer breakdowns"
+    },
+    "/workspaces/{workspaceId}/stockEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/StockEntry" },
+      "description": "Supplier stock reception vouchers"
+    },
+    "/workspaces/{workspaceId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Real-time stock movement audit log"
+    },
+    "/workspaces/{workspaceId}/caisseFloats/{floatId}": {
+      "schema": { "$ref": "#/entities/CaisseFloatRecord" },
+      "description": "Daily opening cash float per depot"
+    },
+    "/workspaces/{workspaceId}/deviceSessions/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceSession" },
+      "description": "Connected phones live status for remote Super Admin supervision"
+    }
+  }
+}

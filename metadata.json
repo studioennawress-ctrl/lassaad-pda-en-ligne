@@ -1,0 +1,6 @@
+{
+  "name": "StockPDA Pro - Terminal Stock, Commandes & Facturation",
+  "description": "Application PDA pour terminal mobile professionnel : gestion d'inventaire et stock en temps réel, création de commandes clients, facturation automatique et encaissement des règlements.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

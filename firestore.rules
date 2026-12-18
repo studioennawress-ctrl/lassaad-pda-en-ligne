@@ -1,0 +1,862 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() <= 160;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'studioennawress@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+          && (
+            get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid
+            || request.auth.token.email.lower() in get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.allowedEmails
+          )
+        );
+    }
+
+    // Cost-optimized list guard: zero get()/exists() calls inside allow list
+    function canListResource() {
+      return isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && (
+            existing().ownerUid == request.auth.uid
+            || (existing().allowedEmails is list && request.auth.token.email.lower() in existing().allowedEmails)
+          )
+        );
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key) {
+      return !(key in data) || (data[key] is int || data[key] is float);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isValidAllowedEmails(val) {
+      return val is list
+        && val.size() >= 1
+        && val.size() <= 20
+        && val[0] is string
+        && val[0].size() <= 160;
+    }
+
+    function isValidStringArray(val, maxItems, maxItemLen) {
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    function hasValidBaseMeta(data) {
+      return data.id is string && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && isValidAllowedEmails(data.allowedEmails)
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    function isImmutableCreateMeta() {
+      return incoming().ownerUid == request.auth.uid
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+    }
+
+    function isImmutableUpdateMeta() {
+      return incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time;
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'serverCreatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'serverCreatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.serverCreatedAt is timestamp;
+    }
+
+    function isValidWorkspaceConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll([
+          'deviceSerial', 'operatorName', 'warehouseName', 'companyName',
+          'companyMF', 'companyPhone', 'soundEnabled', 'vibrationEnabled',
+          'currency', 'taxRateDefault'
+        ])
+        && cfg.keys().hasOnly([
+          'deviceSerial', 'operatorName', 'warehouseName', 'companyName',
+          'companyMF', 'companyPhone', 'companyAddress', 'companyEmail',
+          'soundEnabled', 'vibrationEnabled', 'currency', 'taxRateDefault',
+          'invoiceDeductStock', 'orderDeductStock', 'activeDepotId',
+          'bePrefix', 'invoicePrefix', 'defaultTimbreFiscal', 'superAdminPassword',
+          'priceCategories'
+        ])
+        && cfg.deviceSerial is string && cfg.deviceSerial.size() <= 80
+        && cfg.operatorName is string && cfg.operatorName.size() <= 120
+        && cfg.warehouseName is string && cfg.warehouseName.size() <= 140
+        && cfg.companyName is string && cfg.companyName.size() <= 140
+        && cfg.companyMF is string && cfg.companyMF.size() <= 64
+        && cfg.companyPhone is string && cfg.companyPhone.size() <= 80
+        && isOptString(cfg, 'companyAddress', 260)
+        && isOptString(cfg, 'companyEmail', 160)
+        && cfg.soundEnabled is bool
+        && cfg.vibrationEnabled is bool
+        && cfg.currency is string && cfg.currency.size() <= 16
+        && isNumber(cfg.taxRateDefault)
+        && isOptBool(cfg, 'invoiceDeductStock')
+        && isOptBool(cfg, 'orderDeductStock')
+        && isOptString(cfg, 'activeDepotId', 128)
+        && isOptString(cfg, 'bePrefix', 40)
+        && isOptString(cfg, 'invoicePrefix', 40)
+        && isOptNumber(cfg, 'defaultTimbreFiscal')
+        && isOptString(cfg, 'superAdminPassword', 80)
+        && (!('priceCategories' in cfg) || isValidStringArray(cfg.priceCategories, 30, 60));
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['id', 'name', 'ownerUid', 'ownerEmail', 'allowedEmails', 'config', 'serverCreatedAt', 'serverUpdatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'ownerUid', 'ownerEmail', 'allowedEmails', 'config', 'serverCreatedAt', 'serverUpdatedAt'])
+        && hasValidBaseMeta(data)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160
+        && isValidWorkspaceConfig(data.config);
+    }
+
+    function isValidDepot(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'orderPrefix', 'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'orderPrefix', 'address', 'driverName', 'vehiclePlate',
+          'password', 'allowedForms', 'allowedActions', 'isDefault',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.code is string && data.code.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.orderPrefix is string && data.orderPrefix.size() >= 1 && data.orderPrefix.size() <= 40
+        && isOptString(data, 'address', 240)
+        && isOptString(data, 'driverName', 120)
+        && isOptString(data, 'vehiclePlate', 40)
+        && isOptString(data, 'password', 80)
+        && (!('allowedForms' in data) || isValidStringArray(data.allowedForms, 20, 40))
+        && (!('allowedActions' in data) || isValidStringArray(data.allowedActions, 80, 64))
+        && isOptBool(data, 'isDefault');
+    }
+
+    function isValidAppUser(data) {
+      return data.keys().hasAll(['id', 'name', 'password', 'depotId', 'allowedForms', 'active', 'createdAt', 'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'password', 'depotId', 'allowedForms', 'allowedActions',
+          'active', 'notes', 'createdAt',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.password is string && data.password.size() >= 1 && data.password.size() <= 80
+        && data.depotId is string && isValidId(data.depotId)
+        && isValidStringArray(data.allowedForms, 20, 40)
+        && (!('allowedActions' in data) || isValidStringArray(data.allowedActions, 80, 64))
+        && data.active is bool
+        && isOptString(data, 'notes', 300)
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'barcode', 'name', 'category', 'purchasePrice',
+          'sellPriceHT', 'vatRate', 'stockQty', 'minStockAlert', 'unit',
+          'aisleLocation', 'updatedAt', 'ownerUid', 'allowedEmails',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'barcode', 'name', 'category', 'purchasePrice',
+          'sellPriceHT', 'vatRate', 'stockQty', 'depotStock', 'minStockAlert',
+          'unit', 'hasColisage', 'piecesPerCarton', 'pieceSellPriceHT',
+          'categoryPricesTTC', 'pieceCategoryPricesTTC',
+          'aisleLocation', 'description', 'active', 'updatedAt',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.code is string && data.code.size() <= 80
+        && data.barcode is string && data.barcode.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.category is string && data.category.size() <= 100
+        && isNumber(data.purchasePrice) && data.purchasePrice >= 0
+        && isNumber(data.sellPriceHT) && data.sellPriceHT >= 0
+        && isNumber(data.vatRate) && data.vatRate >= 0
+        && isNumber(data.stockQty) && data.stockQty >= 0
+        && (!('depotStock' in data) || (data.depotStock is map && data.depotStock.size() <= 50))
+        && isNumber(data.minStockAlert) && data.minStockAlert >= 0
+        && data.unit is string && data.unit.size() <= 24
+        && isOptBool(data, 'hasColisage')
+        && isOptNumber(data, 'piecesPerCarton')
+        && isOptNumber(data, 'pieceSellPriceHT')
+        && (!('categoryPricesTTC' in data) || (data.categoryPricesTTC is map && data.categoryPricesTTC.size() <= 30))
+        && (!('pieceCategoryPricesTTC' in data) || (data.pieceCategoryPricesTTC is map && data.pieceCategoryPricesTTC.size() <= 30))
+        && data.aisleLocation is string && data.aisleLocation.size() <= 64
+        && isOptString(data, 'description', 400)
+        && isOptBool(data, 'active')
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'phone', 'address', 'city', 'balance', 'creditLimit',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'company', 'matriculeFiscal', 'phone', 'email',
+          'address', 'city', 'priceCategory', 'initialBalance', 'balance', 'creditLimit',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.code is string && data.code.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && isOptString(data, 'company', 160)
+        && isOptString(data, 'matriculeFiscal', 64)
+        && data.phone is string && data.phone.size() <= 64
+        && isOptString(data, 'email', 160)
+        && data.address is string && data.address.size() <= 260
+        && data.city is string && data.city.size() <= 100
+        && isOptString(data, 'priceCategory', 60)
+        && isOptNumber(data, 'initialBalance')
+        && isNumber(data.balance) && data.balance >= 0
+        && isNumber(data.creditLimit) && data.creditLimit >= 0;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orderNumber', 'date', 'clientId', 'clientName', 'items',
+          'totalHT', 'totalVAT', 'totalTTC', 'status', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderNumber', 'date', 'clientId', 'clientName', 'clientPhone',
+          'items', 'totalBrutHT', 'totalBrutTTC', 'discountAmount',
+          'globalDiscountAmount', 'totalHT', 'totalVAT', 'totalTTC',
+          'status', 'deductStock', 'depotId', 'depotName', 'depotOrderPrefix',
+          'notes', 'invoiceId', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 80
+        && data.date is string && data.date.size() <= 64
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() <= 160
+        && isOptString(data, 'clientPhone', 64)
+        && data.items is list && data.items.size() <= 500 && (data.items.size() == 0 || data.items[0] is map)
+        && isOptNumber(data, 'totalBrutHT')
+        && isOptNumber(data, 'totalBrutTTC')
+        && isOptNumber(data, 'discountAmount')
+        && isOptNumber(data, 'globalDiscountAmount')
+        && isNumber(data.totalHT)
+        && isNumber(data.totalVAT)
+        && isNumber(data.totalTTC)
+        && data.status in ['DRAFT', 'CONFIRMED', 'PREPARING', 'DELIVERED', 'INVOICED', 'CANCELLED']
+        && isOptBool(data, 'deductStock')
+        && isOptString(data, 'depotId', 128)
+        && isOptString(data, 'depotName', 120)
+        && isOptString(data, 'depotOrderPrefix', 40)
+        && isOptString(data, 'notes', 500)
+        && isOptString(data, 'invoiceId', 128)
+        && data.operator is string && data.operator.size() <= 120;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'id', 'invoiceNumber', 'date', 'dueDate', 'clientId', 'clientName',
+          'items', 'totalHT', 'totalVAT', 'totalTTC', 'paidAmount',
+          'remainingAmount', 'status', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'invoiceNumber', 'orderId', 'orderNumber', 'date', 'dueDate',
+          'clientId', 'clientName', 'clientMF', 'clientAddress', 'clientPhone',
+          'items', 'totalBrutHT', 'totalBrutTTC', 'discountAmount',
+          'globalDiscountAmount', 'totalHT', 'totalVAT', 'timbreFiscal',
+          'totalTTC', 'paidAmount', 'remainingAmount', 'status', 'deductStock',
+          'depotId', 'depotName', 'depotOrderPrefix', 'driverName', 'vehiclePlate', 'notes', 'operator',
+          'cancelledAt', 'cancelReason', 'cancelledBy', 'cancelledLines',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 80
+        && isOptString(data, 'orderId', 128)
+        && isOptString(data, 'orderNumber', 80)
+        && data.date is string && data.date.size() <= 64
+        && data.dueDate is string && data.dueDate.size() <= 64
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() <= 160
+        && isOptString(data, 'clientMF', 64)
+        && isOptString(data, 'clientAddress', 300)
+        && isOptString(data, 'clientPhone', 64)
+        && data.items is list && data.items.size() <= 500 && (data.items.size() == 0 || data.items[0] is map)
+        && isOptNumber(data, 'totalBrutHT')
+        && isOptNumber(data, 'totalBrutTTC')
+        && isOptNumber(data, 'discountAmount')
+        && isOptNumber(data, 'globalDiscountAmount')
+        && isNumber(data.totalHT)
+        && isNumber(data.totalVAT)
+        && isOptNumber(data, 'timbreFiscal')
+        && isNumber(data.totalTTC)
+        && isNumber(data.paidAmount) && data.paidAmount >= 0
+        && isNumber(data.remainingAmount) && data.remainingAmount >= 0
+        && data.status in ['UNPAID', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELLED']
+        && isOptBool(data, 'deductStock')
+        && isOptString(data, 'depotId', 128)
+        && isOptString(data, 'depotName', 120)
+        && isOptString(data, 'depotOrderPrefix', 40)
+        && isOptString(data, 'driverName', 120)
+        && isOptString(data, 'vehiclePlate', 40)
+        && isOptString(data, 'notes', 500)
+        && data.operator is string && data.operator.size() <= 120
+        && isOptString(data, 'cancelledAt', 64)
+        && isOptString(data, 'cancelReason', 300)
+        && isOptString(data, 'cancelledBy', 120)
+        && (!('cancelledLines' in data) || (data.cancelledLines is list && data.cancelledLines.size() <= 500 && (data.cancelledLines.size() == 0 || data.cancelledLines[0] is map)));
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'paymentNumber', 'invoiceId', 'invoiceNumber', 'clientId',
+          'clientName', 'date', 'amount', 'method', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'paymentNumber', 'invoiceId', 'invoiceNumber', 'clientId',
+          'clientName', 'depotId', 'date', 'amount', 'method', 'referenceNote',
+          'receivedCash', 'receivedBilletsAmount', 'receivedMonnaieAmount',
+          'returnedChange', 'returnedChangeBillets', 'returnedChangeMonnaie',
+          'cashBilletsAmount', 'cashMonnaieAmount', 'balanceBefore', 'balanceAfter',
+          'settlementScope', 'isPartial', 'invoiceRemainingBefore',
+          'invoiceRemainingAfter', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.paymentNumber is string && data.paymentNumber.size() >= 1 && data.paymentNumber.size() <= 80
+        && data.invoiceId is string && data.invoiceId.size() <= 128
+        && data.invoiceNumber is string && data.invoiceNumber.size() <= 80
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() <= 160
+        && isOptString(data, 'depotId', 128)
+        && data.date is string && data.date.size() <= 64
+        && isNumber(data.amount) && data.amount > 0
+        && data.method in ['CASH', 'CARD', 'TRANSFER', 'CHECK']
+        && isOptString(data, 'referenceNote', 300)
+        && isOptNumber(data, 'receivedCash')
+        && isOptNumber(data, 'receivedBilletsAmount')
+        && isOptNumber(data, 'receivedMonnaieAmount')
+        && isOptNumber(data, 'returnedChange')
+        && isOptNumber(data, 'returnedChangeBillets')
+        && isOptNumber(data, 'returnedChangeMonnaie')
+        && isOptNumber(data, 'cashBilletsAmount')
+        && isOptNumber(data, 'cashMonnaieAmount')
+        && isOptNumber(data, 'balanceBefore')
+        && isOptNumber(data, 'balanceAfter')
+        && (!('settlementScope' in data) || data.settlementScope in ['CLIENT_GLOBAL', 'INVOICE', 'INITIAL_BALANCE'])
+        && isOptBool(data, 'isPartial')
+        && isOptNumber(data, 'invoiceRemainingBefore')
+        && isOptNumber(data, 'invoiceRemainingAfter')
+        && data.operator is string && data.operator.size() <= 120;
+    }
+
+    function isValidStockEntry(data) {
+      return data.keys().hasAll([
+          'id', 'entryNumber', 'date', 'depotId', 'depotName', 'items',
+          'totalQty', 'operator', 'ownerUid', 'allowedEmails',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'entryNumber', 'date', 'supplierName', 'supplierBL',
+          'depotId', 'depotName', 'items', 'totalQty', 'totalValueHT',
+          'notes', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.entryNumber is string && data.entryNumber.size() >= 1 && data.entryNumber.size() <= 80
+        && data.date is string && data.date.size() <= 64
+        && isOptString(data, 'supplierName', 160)
+        && isOptString(data, 'supplierBL', 80)
+        && data.depotId is string && isValidId(data.depotId)
+        && data.depotName is string && data.depotName.size() <= 120
+        && data.items is list && data.items.size() <= 500 && (data.items.size() == 0 || data.items[0] is map)
+        && isNumber(data.totalQty) && data.totalQty >= 0
+        && isOptNumber(data, 'totalValueHT')
+        && isOptString(data, 'notes', 500)
+        && data.operator is string && data.operator.size() <= 120;
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'productName', 'productCode', 'date', 'type',
+          'qty', 'previousQty', 'newQty', 'reason', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'productId', 'productName', 'productCode', 'date', 'type',
+          'qty', 'previousQty', 'newQty', 'reason', 'referenceDoc',
+          'depotId', 'depotName', 'stockEntryId', 'operator',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.productId is string && isValidId(data.productId)
+        && data.productName is string && data.productName.size() <= 180
+        && data.productCode is string && data.productCode.size() <= 80
+        && data.date is string && data.date.size() <= 64
+        && data.type in ['IN', 'OUT', 'ADJUST', 'ORDER_DEDUCT']
+        && isNumber(data.qty) && data.qty >= 0
+        && isNumber(data.previousQty)
+        && isNumber(data.newQty)
+        && data.reason is string && data.reason.size() <= 300
+        && isOptString(data, 'referenceDoc', 80)
+        && isOptString(data, 'depotId', 128)
+        && isOptString(data, 'depotName', 120)
+        && isOptString(data, 'stockEntryId', 128)
+        && data.operator is string && data.operator.size() <= 120;
+    }
+
+    function isValidCaisseFloat(data) {
+      return data.keys().hasAll([
+          'id', 'billets', 'monnaie', 'ownerUid', 'allowedEmails',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'billets', 'monnaie', 'updatedAt',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && isNumber(data.billets) && data.billets >= 0
+        && isNumber(data.monnaie) && data.monnaie >= 0
+        && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidDeviceSession(data) {
+      return data.keys().hasAll([
+          'id', 'deviceSerial', 'depotId', 'depotName', 'operatorName',
+          'accessRole', 'userEmail', 'isOnline', 'lastSeenAt',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'deviceSerial', 'deviceLabel', 'depotId', 'depotName',
+          'operatorName', 'accessRole', 'userEmail', 'platform',
+          'isOnline', 'lastSeenAt',
+          'ownerUid', 'allowedEmails', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && hasValidBaseMeta(data)
+        && data.deviceSerial is string && data.deviceSerial.size() <= 80
+        && isOptString(data, 'deviceLabel', 120)
+        && data.depotId is string && data.depotId.size() <= 128
+        && data.depotName is string && data.depotName.size() <= 120
+        && data.operatorName is string && data.operatorName.size() <= 120
+        && data.accessRole is string && data.accessRole.size() <= 32
+        && data.userEmail is string && data.userEmail.size() <= 160
+        && isOptString(data, 'platform', 64)
+        && data.isOnline is bool
+        && data.lastSeenAt is string && data.lastSeenAt.size() <= 64;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminRole(incoming())
+        && incoming().uid == uid
+        && incoming().grantedBy == request.auth.uid
+        && incoming().serverCreatedAt == request.time;
+      allow update, delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && (
+        isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && (
+            existing().ownerUid == request.auth.uid
+            || request.auth.token.email.lower() in existing().allowedEmails
+          )
+        )
+      );
+      allow list: if canListResource();
+      allow create: if isAdmin()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().id == workspaceId
+        && isImmutableCreateMeta();
+      allow update: if isAdmin()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && isImmutableUpdateMeta()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'allowedEmails', 'config', 'serverUpdatedAt']);
+      allow delete: if isBootstrappedAdmin() && isValidId(workspaceId);
+
+      // 1. Depots
+      match /depots/{depotId} {
+        allow get: if isValidId(workspaceId) && isValidId(depotId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(depotId)
+          && isValidDepot(incoming())
+          && incoming().id == depotId
+          && isImmutableCreateMeta()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(depotId)
+          && isValidDepot(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'name', 'orderPrefix', 'address', 'driverName', 'vehiclePlate', 'password',
+            'allowedForms', 'allowedActions', 'isDefault', 'allowedEmails', 'serverUpdatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(depotId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 2. App Users (PII / Credentials isolated strictly to Admins)
+      match /appUsers/{userId} {
+        allow get: if isValidId(workspaceId) && isValidId(userId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(userId)
+          && isValidAppUser(incoming())
+          && incoming().id == userId
+          && isImmutableCreateMeta()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+        allow update: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(userId)
+          && isValidAppUser(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'password', 'depotId', 'allowedForms', 'allowedActions',
+            'active', 'notes', 'createdAt', 'allowedEmails', 'serverUpdatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(userId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 3. Products
+      match /products/{productId} {
+        allow get: if isValidId(workspaceId) && isValidId(productId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(productId)
+          && isValidProduct(incoming())
+          && incoming().id == productId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId);
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(productId)
+          && isValidProduct(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'barcode', 'name', 'category', 'purchasePrice', 'sellPriceHT',
+              'vatRate', 'stockQty', 'depotStock', 'minStockAlert', 'unit',
+              'hasColisage', 'piecesPerCarton', 'pieceSellPriceHT',
+              'categoryPricesTTC', 'pieceCategoryPricesTTC', 'aisleLocation',
+              'description', 'active', 'updatedAt', 'allowedEmails', 'serverUpdatedAt'
+            ]))
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'stockQty', 'depotStock', 'purchasePrice', 'updatedAt', 'serverUpdatedAt'
+            ])
+          );
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(productId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 4. Clients (contains PII: phone, address, MF)
+      match /clients/{clientId} {
+        allow get: if isValidId(workspaceId) && isValidId(clientId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(clientId)
+          && isValidClient(incoming())
+          && incoming().id == clientId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId);
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(clientId)
+          && isValidClient(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'name', 'company', 'matriculeFiscal', 'phone', 'email',
+              'address', 'city', 'priceCategory', 'initialBalance', 'balance', 'creditLimit',
+              'allowedEmails', 'serverUpdatedAt'
+            ]))
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'company', 'matriculeFiscal', 'phone', 'email',
+              'address', 'city', 'priceCategory', 'balance', 'creditLimit', 'serverUpdatedAt'
+            ])
+          );
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(clientId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 5. Orders
+      match /orders/{orderId} {
+        allow get: if isValidId(workspaceId) && isValidId(orderId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(orderId)
+          && isValidOrder(incoming())
+          && incoming().id == orderId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/clients/$(incoming().clientId));
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(orderId)
+          && isValidOrder(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'orderNumber', 'date', 'clientId', 'clientName', 'clientPhone',
+              'items', 'totalBrutHT', 'totalBrutTTC', 'discountAmount',
+              'globalDiscountAmount', 'totalHT', 'totalVAT', 'totalTTC',
+              'status', 'deductStock', 'depotId', 'depotName', 'depotOrderPrefix',
+              'notes', 'invoiceId', 'operator', 'allowedEmails', 'serverUpdatedAt'
+            ]))
+            || (
+              existing().status != 'CANCELLED'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'items', 'totalBrutHT', 'totalBrutTTC', 'discountAmount',
+                'globalDiscountAmount', 'totalHT', 'totalVAT', 'totalTTC',
+                'status', 'notes', 'invoiceId', 'serverUpdatedAt'
+              ])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(orderId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 6. Invoices
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(workspaceId) && isValidId(invoiceId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(invoiceId)
+          && isValidInvoice(incoming())
+          && incoming().id == invoiceId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/clients/$(incoming().clientId));
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(invoiceId)
+          && isValidInvoice(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'invoiceNumber', 'orderId', 'orderNumber', 'date', 'dueDate',
+              'clientId', 'clientName', 'clientMF', 'clientAddress', 'clientPhone',
+              'items', 'totalBrutHT', 'totalBrutTTC', 'discountAmount',
+              'globalDiscountAmount', 'totalHT', 'totalVAT', 'timbreFiscal',
+              'totalTTC', 'paidAmount', 'remainingAmount', 'status', 'deductStock',
+              'depotId', 'depotName', 'depotOrderPrefix', 'driverName', 'vehiclePlate', 'notes', 'operator',
+              'cancelledAt', 'cancelReason', 'cancelledBy', 'cancelledLines',
+              'allowedEmails', 'serverUpdatedAt'
+            ]))
+            || (
+              existing().status != 'CANCELLED'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'items', 'totalBrutHT', 'totalBrutTTC', 'discountAmount',
+                'globalDiscountAmount', 'totalHT', 'totalVAT', 'totalTTC',
+                'paidAmount', 'remainingAmount', 'status', 'driverName', 'vehiclePlate', 'notes',
+                'cancelledAt', 'cancelReason', 'cancelledBy', 'cancelledLines',
+                'serverUpdatedAt'
+              ])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(invoiceId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 7. Payments
+      match /payments/{paymentId} {
+        allow get: if isValidId(workspaceId) && isValidId(paymentId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(paymentId)
+          && isValidPayment(incoming())
+          && incoming().id == paymentId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/clients/$(incoming().clientId));
+        allow update: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(paymentId)
+          && isValidPayment(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'referenceNote', 'allowedEmails', 'serverUpdatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(paymentId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 8. Stock Entries (Bon d'Entree)
+      match /stockEntries/{entryId} {
+        allow get: if isValidId(workspaceId) && isValidId(entryId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(entryId)
+          && isValidStockEntry(incoming())
+          && incoming().id == entryId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId)
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/depots/$(incoming().depotId));
+        allow update: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(entryId)
+          && isValidStockEntry(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'supplierName', 'supplierBL', 'notes', 'allowedEmails', 'serverUpdatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(entryId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 9. Stock Movements
+      match /stockMovements/{movementId} {
+        allow get: if isValidId(workspaceId) && isValidId(movementId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(movementId)
+          && isValidStockMovement(incoming())
+          && incoming().id == movementId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId);
+        allow update: if isAdmin()
+          && isValidId(workspaceId)
+          && isValidId(movementId)
+          && isValidStockMovement(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['allowedEmails', 'serverUpdatedAt']);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(movementId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 10. Caisse Floats
+      match /caisseFloats/{floatId} {
+        allow get: if isValidId(workspaceId) && isValidId(floatId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(floatId)
+          && isValidCaisseFloat(incoming())
+          && incoming().id == floatId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId);
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(floatId)
+          && isValidCaisseFloat(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'billets', 'monnaie', 'updatedAt', 'allowedEmails', 'serverUpdatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(floatId) && isWorkspaceMember(workspaceId);
+      }
+
+      // 11. Connected Device Sessions (Super Admin Live Remote Supervision)
+      match /deviceSessions/{deviceId} {
+        allow get: if isValidId(workspaceId) && isValidId(deviceId) && isWorkspaceMember(workspaceId);
+        allow list: if canListResource();
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(deviceId)
+          && isValidDeviceSession(incoming())
+          && incoming().id == deviceId
+          && isImmutableCreateMeta()
+          && isWorkspaceMember(workspaceId);
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(deviceId)
+          && isValidDeviceSession(incoming())
+          && isImmutableUpdateMeta()
+          && isWorkspaceMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceSerial', 'deviceLabel', 'depotId', 'depotName', 'operatorName',
+            'accessRole', 'userEmail', 'platform', 'isOnline', 'lastSeenAt',
+            'allowedEmails', 'serverUpdatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(workspaceId) && isValidId(deviceId) && isWorkspaceMember(workspaceId);
+      }
+    }
+  }
+}
