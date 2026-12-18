@@ -1,0 +1,61 @@
+name: Compiler APK Android (ZitouniPDA)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Installer Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Conserver la clé de signature APK (mises à jour sans désinstaller)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android
+          key: zitouni-android-debug-keystore-v1
+
+      - name: Installer les dépendances & compiler l'app web
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Préparer le projet Android Capacitor 7
+        run: |
+          npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/cli@^7.6.11 @capacitor/android@^7.6.11
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          node scripts/android-patch.mjs
+
+      - name: Compiler le fichier APK Debug
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ZitouniPDA.apk
+
+      - name: Publier ZitouniPDA-APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZitouniPDA-APK
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/ZitouniPDA.apk
+          retention-days: 90
